@@ -3,8 +3,18 @@
 Toolchain for shipping HackerSM64 ROM hacks as native PC games, without sharing the hack's source or any
 Nintendo content. Players supply only their own Super Mario 64 (USA) ROM.
 
-Status: **prototype (Linux)**. Packager, recompiler and launcher work end to end on the v2.3.0 test hack;
-Windows and macOS builds are not yet tested.
+Status: **preview (0.1)**. Binary releases for Linux x86_64 and ARM64 (AppImage) and Windows x86_64 (zip); tested
+in play on Linux x86_64. Windows on ARM and macOS are not supported yet.
+
+## Players
+
+Download a release and see [TESTING.md](TESTING.md). In short:
+
+    sm64-hackrecomp-0.1.0-x86_64.AppImage build MyHack.hackpack --vanilla "Super Mario 64 (USA).z64"
+
+builds the game on your computer from your own ROM: on Linux an AppImage, on Windows a folder (`hackpack.cmd build`,
+with the ROM step in WSL). `hackpack rom` only rebuilds the hack ROM. Games are for your own use; share packages,
+never the games you build.
 
 ## Packager (`python -m hackpack`)
 The hacker's package is a diff against a *reference build* — public HackerSM64 at a pinned commit, built
@@ -92,7 +102,8 @@ Build and install the core once:
         -DHACKRECOMP_THIRD_PARTY=.cache/third_party -DCMAKE_INSTALL_PREFIX=<core dir>
     cmake --build core-build && cmake --install core-build --component hackrecomp_core
 
-Then build a hack's game against it (a few seconds; only the generated code is compiled):
+`hackpack build` does the rest automatically. By hand, build a hack's game against it (a few seconds; only the
+generated code is compiled):
 
     cmake -S launcher/game -B game-build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
         -DCMAKE_PREFIX_PATH=<core dir> -DHACKRECOMP_GAME_DIR=<recompiled output> -DHACKRECOMP_ROM=<hack.z64> \
@@ -107,6 +118,13 @@ N64Recomp, N64ModernRuntime and RT64 publish no versioned releases, so `third_pa
 this project is tested with. The patches in `patches/` are maintained here as part of this project; each one's
 header says why it exists and when it can be dropped. To move to a newer upstream, change the pin, fetch into a fresh
 directory, and fix or drop any patch the script reports as no longer applying.
+
+## Releases
+
+`.github/workflows/release.yml` builds the releases on GitHub Actions and, for a `v*` tag, publishes them as a
+pre-release. Linux releases are AppImages that also carry the MIPS GCC for reference builds (`tools/build_mips_gcc.sh`)
+and appimagetool; `tools/package_release.py` assembles them. CI links a hand-written stand-in game
+(`launcher/game/tests/smoke`) against each core; releases contain no game content.
 
 ## License
 

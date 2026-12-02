@@ -7,7 +7,8 @@
 //
 // The ROM is the hack ROM the player rebuilt from their own vanilla ROM and the hacker's package; the recompiled
 // code was generated from that same ROM, and only that ROM is accepted. Once accepted it is kept in the data folder,
-// so later launches need no argument.
+// so later launches need no argument. A ROM named <save ID>.z64 beside the executable (where `hackpack build`
+// puts it) is picked up on the first launch too.
 #include <SDL.h>
 #if defined(_WIN32) || defined(__APPLE__)
 #include <SDL_syswm.h>   // not on Linux: it pulls in X11, whose `None` macro clashes with ultramodern's enums
@@ -312,6 +313,7 @@ std::string rom_error(recomp::RomValidationError e) {
 
 extern "C" HACKRECOMP_CORE_API int hackrecomp_run(int argc, char **argv, const HackrecompGame *g) {
     game = g;
+    SDL_SetMainReady();   // SDL is used without SDL_main (the game executable has a plain main)
     if (game->abi != HACKRECOMP_GAME_ABI) {
         const std::string msg = "This game was built for a different version of the hackrecomp core library (interface "
                                 + std::to_string(game->abi) + ", this library has " + std::to_string(HACKRECOMP_GAME_ABI)
@@ -353,7 +355,17 @@ extern "C" HACKRECOMP_CORE_API int hackrecomp_run(int argc, char **argv, const H
         }
     } else {
         recomp::check_all_stored_roms();
-        if (!recomp::is_rom_valid(game_id)) {
+        bool found = recomp::is_rom_valid(game_id);
+        if (!found) {
+            if (char *base = SDL_GetBasePath()) {
+                const std::filesystem::path beside = std::filesystem::path(base) / (std::string(game->save_id) + ".z64");
+                SDL_free(base);
+                std::error_code ec;
+                if (std::filesystem::exists(beside, ec))
+                    found = recomp::select_rom(beside, game_id) == recomp::RomValidationError::Good;
+            }
+        }
+        if (!found) {
             fprintf(stderr, "usage: %s <hack.z64>\n", argv[0]);
             message_box("Start this program with the hack ROM (built from your vanilla ROM and the hack's package) "
                         "the first time. After that it remembers it.");

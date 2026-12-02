@@ -1,0 +1,157 @@
+# Builds the binary releases: Linux x86_64 and aarch64 (AppImage) and Windows x86_64 (zip). On a version tag (v*) it
+# also publishes them as a GitHub pre-release. Releases contain no game content; CI checks that a game links against
+# each platform's core with a hand-written stand-in game (launcher/game/tests/smoke).
+name: release
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  linux:
+    name: linux-${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { runner: ubuntu-22.04, arch: x86_64 }        # built on 22.04 so the AppImage runs on glibc 2.35+
+          - { runner: ubuntu-22.04-arm, arch: aarch64 }
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - name: Version
+        run: echo "VERSION=$([ "$GITHUB_REF_TYPE" = tag ] && echo "${GITHUB_REF_NAME#v}" || echo 0.0.0-dev)" >> "$GITHUB_ENV"
+      - name: Build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y clang-15 ninja-build libsdl2-dev libgtk-3-dev libx11-dev libxrandr-dev \
+              libgmp-dev libmpfr-dev libmpc-dev file
+          pip install 'cmake>=3.28,<4'
+          echo "CC=clang-15" >> "$GITHUB_ENV"
+          echo "CXX=clang++-15" >> "$GITHUB_ENV"
+
+      - name: MIPS GCC 12.3.0 (cached)
+        id: gcc-cache
+        uses: actions/cache@v4
+        with:
+          path: ${{ runner.temp }}/mips-gcc12
+          key: mips-gcc12-${{ matrix.arch }}-${{ hashFiles('tools/build_mips_gcc.sh') }}
+      - name: Build MIPS GCC 12.3.0
+        if: steps.gcc-cache.outputs.cache-hit != 'true'
+        run: CC=gcc CXX=g++ tools/build_mips_gcc.sh "$RUNNER_TEMP/mips-gcc12"
+
+      - name: Third-party sources (pinned, patched)
+        run: python tools/fetch_third_party.py
+      - name: Recompilers
+        run: |
+          cmake -S .cache/third_party/N64Recomp -B build/n64recomp -G Ninja -DCMAKE_BUILD_TYPE=Release
+          cmake --build build/n64recomp --target N64RecompCLI RSPRecomp
+      - name: Core library
+        run: |
+          cmake -S launcher/core -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DHACKRECOMP_THIRD_PARTY="$PWD/.cache/third_party" -DCMAKE_INSTALL_PREFIX="$PWD/build/core-install"
+          cmake --build build/core
+          cmake --install build/core --component hackrecomp_core
+      - name: Smoke test (a game links against the core)
+        run: |
+          python launcher/game/tests/smoke/make_rom.py build/smoke.z64
+          cmake -S launcher/game -B build/smoke -G Ninja -DCMAKE_PREFIX_PATH="$PWD/build/core-install" \
+              -DHACKRECOMP_GAME_DIR="$PWD/launcher/game/tests/smoke" -DHACKRECOMP_ROM="$PWD/build/smoke.z64" \
+              -DHACKRECOMP_GAME_ID=smoke-test
+          cmake --build build/smoke
+          ldd build/smoke/smoke-test | grep hackrecomp_core
+
+      - name: appimagetool
+        run: |
+          cd "$RUNNER_TEMP"
+          curl -fsSL -o appimagetool.AppImage \
+              "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.arch }}.AppImage"
+          curl -fsSL -o runtime "https://github.com/AppImage/type2-runtime/releases/download/continuous/runtime-${{ matrix.arch }}"
+          chmod +x appimagetool.AppImage
+          ./appimagetool.AppImage --appimage-extract >/dev/null
+          mv squashfs-root appimagetool
+      - name: Smoke test (a game packs into an AppImage, as `hackpack build` does)
+        run: |
+          cmake --install build/smoke --prefix "$PWD/build/smoke-appdir/usr/bin"
+          HACKRECOMP_APPIMAGETOOL="$RUNNER_TEMP/appimagetool/AppRun" python -c "
+          import pathlib, sys; sys.path.insert(0, '.')
+          from hackpack.build import make_appimage
+          make_appimage({'save_id': 'smoke-test', 'name': 'Smoke test'}, pathlib.Path('build/smoke-appdir'),
+                        pathlib.Path('build/smoke-test.AppImage').resolve())"
+          file build/smoke-test.AppImage
+      - name: Package
+        run: |
+          python tools/package_release.py --version "$VERSION" --core build/core-install \
+              --recompilers build/n64recomp --toolchain "$RUNNER_TEMP/mips-gcc12" \
+              --appimagetool "$RUNNER_TEMP/appimagetool" --runtime "$RUNNER_TEMP/runtime" -o dist
+      - name: Release AppImage runs
+        run: APPIMAGE_EXTRACT_AND_RUN=1 dist/*.AppImage --help
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-${{ matrix.arch }}
+          path: dist/*.AppImage
+
+  windows:
+    name: windows-x86_64
+    runs-on: windows-2022
+    defaults:
+      run: { shell: bash }
+    steps:
+      - name: Keep LF line endings (the patches need them)
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.12' }
+      - uses: ilammy/msvc-dev-cmd@v1
+        with: { arch: x64 }
+      - name: Version
+        run: echo "VERSION=$([ "$GITHUB_REF_TYPE" = tag ] && echo "${GITHUB_REF_NAME#v}" || echo 0.0.0-dev)" >> "$GITHUB_ENV"
+
+      - name: Third-party sources (pinned, patched)
+        run: python tools/fetch_third_party.py
+      - name: Recompilers
+        run: |
+          cmake -S .cache/third_party/N64Recomp -B build/n64recomp -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl
+          cmake --build build/n64recomp --target N64RecompCLI RSPRecomp
+      - name: Core library
+        run: |
+          cmake -S launcher/core -B build/core -G Ninja -DCMAKE_BUILD_TYPE=Release \
+              -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+              -DHACKRECOMP_THIRD_PARTY="$PWD/.cache/third_party" -DCMAKE_INSTALL_PREFIX="$PWD/build/core-install"
+          cmake --build build/core
+          cmake --install build/core --component hackrecomp_core
+      - name: Smoke test (a game links against the core)
+        run: |
+          python launcher/game/tests/smoke/make_rom.py build/smoke.z64
+          cmake -S launcher/game -B build/smoke -G Ninja -DCMAKE_C_COMPILER=clang-cl -DCMAKE_CXX_COMPILER=clang-cl \
+              -DCMAKE_PREFIX_PATH="$PWD/build/core-install" -DHACKRECOMP_GAME_DIR="$PWD/launcher/game/tests/smoke" \
+              -DHACKRECOMP_ROM="$PWD/build/smoke.z64" -DHACKRECOMP_GAME_ID=smoke-test
+          cmake --build build/smoke
+          ls build/smoke/smoke-test.exe build/smoke/hackrecomp_core.dll
+      - name: Package
+        run: python tools/package_release.py --version "$VERSION" --core build/core-install --recompilers build/n64recomp -o dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x86_64
+          path: dist/*.zip
+
+  publish:
+    if: github.ref_type == 'tag'
+    needs: [linux, windows]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: dist, merge-multiple: true }
+      - name: Pre-release
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist/* --prerelease --title "sm64-hackrecomp ${GITHUB_REF_NAME#v} (preview)" \
+              --notes-file .github/release-notes.md

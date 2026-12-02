@@ -59,12 +59,26 @@ target_compile_definitions(hackrecomp PRIVATE
     HACKRECOMP_GAME_NAME="${HACKRECOMP_GAME_NAME}"
     HACKRECOMP_SAVE_FORMAT=${HACKRECOMP_SAVE_FORMAT})
 target_link_libraries(hackrecomp PRIVATE hackrecomp::hackrecomp_core)
-# generated code: no warnings, and strict aliasing off as in the other N64Recomp projects
-set_source_files_properties(${GAME_C} PROPERTIES COMPILE_OPTIONS "-w;-fno-strict-aliasing")
+# generated code: no warnings, and strict aliasing off as in the other N64Recomp projects (clang-cl, on Windows,
+# never assumes strict aliasing)
+if(CMAKE_C_COMPILER_FRONTEND_VARIANT STREQUAL "MSVC")
+    set_source_files_properties(${GAME_C} PROPERTIES COMPILE_OPTIONS "/w")
+else()
+    set_source_files_properties(${GAME_C} PROPERTIES COMPILE_OPTIONS "-w;-fno-strict-aliasing")
+endif()
 # the recompiled RSP vector code uses SSE4.1 on x86-64 (ARM goes through sse2neon)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "x86_64|AMD64|amd64")
     set_source_files_properties("${ASPMAIN}" PROPERTIES COMPILE_OPTIONS "-msse4.1")
 endif()
-# find the core next to the executable, or in ../lib, once installed together
-set_target_properties(hackrecomp PROPERTIES INSTALL_RPATH "$ORIGIN;$ORIGIN/../lib")
-install(TARGETS hackrecomp RUNTIME DESTINATION bin)
+# The executable is named after the save ID. Installed, the game is one folder: the executable with the core's
+# runtime libraries beside it (found there through $ORIGIN on Linux, and by Windows' DLL search).
+set_target_properties(hackrecomp PROPERTIES OUTPUT_NAME "${HACKRECOMP_GAME_ID}" INSTALL_RPATH "$ORIGIN")
+install(TARGETS hackrecomp RUNTIME DESTINATION .)
+if(WIN32)
+    install(FILES ${HACKRECOMP_CORE_RUNTIME_FILES} DESTINATION .)
+    # also next to the executable in the build tree, so it runs from there
+    add_custom_command(TARGET hackrecomp POST_BUILD
+        COMMAND ${CMAKE_COMMAND} -E copy_if_different ${HACKRECOMP_CORE_RUNTIME_FILES} "$<TARGET_FILE_DIR:hackrecomp>")
+else()
+    install(IMPORTED_RUNTIME_ARTIFACTS hackrecomp::hackrecomp_core LIBRARY DESTINATION .)
+endif()

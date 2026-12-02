@@ -1,3 +1,7 @@
 @PACKAGE_INIT@
 include("${CMAKE_CURRENT_LIST_DIR}/hackrecomp_core_targets.cmake")
+# Files a game needs beside its executable at runtime on Windows: the core DLL and the DLLs it loads (SDL2, DXC).
+if(WIN32)
+    file(GLOB HACKRECOMP_CORE_RUNTIME_FILES "${PACKAGE_PREFIX_DIR}/bin/*.dll")
+endif()
 check_required_components(hackrecomp_core)

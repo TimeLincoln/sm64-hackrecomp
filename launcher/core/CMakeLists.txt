@@ -33,15 +33,43 @@ if(CMAKE_SYSTEM_NAME MATCHES "Linux")
     set(RT64_SDL_WINDOW_VULKAN ON CACHE BOOL "" FORCE)   # RT64 takes an SDL_Window, as ultramodern does on Linux
 endif()
 add_subdirectory("${HACKRECOMP_THIRD_PARTY}/rt64" rt64)
-find_package(SDL2 REQUIRED)
+if(WIN32)
+    # RT64 builds against the SDL2 it bundles for Windows (x64); the core uses the same one and ships its DLL.
+    set(SDL2_DIR_WIN "${HACKRECOMP_THIRD_PARTY}/rt64/src/contrib/mupen64plus-win32-deps/SDL2-2.26.3")
+    set(SDL2_INCLUDE_DIRS "${SDL2_DIR_WIN}/include")
+    set(SDL2_LIBRARIES "${SDL2_DIR_WIN}/lib/x64/SDL2.lib")
+    set(SDL2_RUNTIME "${SDL2_DIR_WIN}/lib/x64/SDL2.dll")
+    # RT64 compiles shaders at runtime with DXC on Windows; its DLLs go beside the game
+    set(DXC_RUNTIME "${HACKRECOMP_THIRD_PARTY}/rt64/src/contrib/dxc/bin/x64/dxcompiler.dll"
+                    "${HACKRECOMP_THIRD_PARTY}/rt64/src/contrib/dxc/bin/x64/dxil.dll")
+    # dmem is read by each game's recompiled audio microcode: exported from the DLL (patches/N64ModernRuntime/0003)
+    target_compile_definitions(librecomp PRIVATE "RECOMP_RSP_DATA_API=__declspec(dllexport)")
+else()
+    find_package(SDL2 REQUIRED)
+endif()
+
+# Headers shared with the game executable: the interface, our runtime headers (inlined into generated code), and
+# the N64Recomp / librecomp / ultramodern headers the generated code includes.
+set(PUBLIC_INCLUDE_DIRS
+    "${CMAKE_CURRENT_SOURCE_DIR}/include"
+    "${HACKRECOMP_ROOT}/runtime"
+    "${N64MR}/N64Recomp/include"
+    "${N64MR}/librecomp/include"
+    "${N64MR}/ultramodern/include"
+    "${N64MR}/thirdparty/sse2neon")
+
+# ---- our runtime (libultra functions, TLB, memory, controller glue) ----
+file(GLOB RUNTIME_SRC "${HACKRECOMP_ROOT}/runtime/*.c" "${HACKRECOMP_ROOT}/runtime/*.cpp")
+add_library(hackrecomp_runtime STATIC ${RUNTIME_SRC})
+target_compile_definitions(hackrecomp_runtime PRIVATE HACKRECOMP_CORE_BUILD)
+target_include_directories(hackrecomp_runtime PRIVATE ${PUBLIC_INCLUDE_DIRS})
+target_link_libraries(hackrecomp_runtime PRIVATE librecomp ultramodern)
 
 # ---- the core library ----
-file(GLOB RUNTIME_SRC "${HACKRECOMP_ROOT}/runtime/*.c" "${HACKRECOMP_ROOT}/runtime/*.cpp")
 add_library(hackrecomp_core SHARED
     src/core.cpp
     src/sections.cpp
-    src/rt64_context.cpp
-    ${RUNTIME_SRC})
+    src/rt64_context.cpp)
 target_compile_definitions(hackrecomp_core PRIVATE
     HACKRECOMP_CORE_BUILD
     HLSL_CPU)   # RT64's headers share types with its shaders; on the CPU side they need this, as in RT64's own build
@@ -55,25 +83,34 @@ target_include_directories(hackrecomp_core PRIVATE
     "${HACKRECOMP_THIRD_PARTY}/rt64/src/contrib/hlslpp/include"
     "${HACKRECOMP_THIRD_PARTY}/rt64/src/contrib/plume")
 
-# Headers shared with the game executable: the interface, our runtime headers (inlined into generated code), and
-# the N64Recomp / librecomp / ultramodern headers the generated code includes.
-set(PUBLIC_INCLUDE_DIRS
-    "${CMAKE_CURRENT_SOURCE_DIR}/include"
-    "${HACKRECOMP_ROOT}/runtime"
-    "${N64MR}/N64Recomp/include"
-    "${N64MR}/librecomp/include"
-    "${N64MR}/ultramodern/include"
-    "${N64MR}/thirdparty/sse2neon")
 foreach(d ${PUBLIC_INCLUDE_DIRS})
     target_include_directories(hackrecomp_core PUBLIC "$<BUILD_INTERFACE:${d}>")
 endforeach()
 target_include_directories(hackrecomp_core INTERFACE "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}/hackrecomp_core>")
+if(WIN32)
+    target_compile_definitions(hackrecomp_core INTERFACE "RECOMP_RSP_DATA_API=__declspec(dllimport)")
+endif()
 
-# Generated game code calls into librecomp and ultramodern (the libultra replacements, function lookup, threads),
-# usually through functions the core itself never calls, so both are linked whole and their symbols exported.
-target_link_libraries(hackrecomp_core PRIVATE
-    "$<LINK_LIBRARY:WHOLE_ARCHIVE,librecomp,ultramodern>"
-    rt64 ${SDL2_LIBRARIES})
+# Generated game code calls into librecomp, ultramodern and our runtime (the libultra replacements, function lookup,
+# threads), usually through functions the core itself never calls, so all three are included whole and exported:
+# on Windows through a generated export list (cmake/make_def.cmake), elsewhere by linking them whole.
+set(GAME_FACING_LIBS librecomp ultramodern hackrecomp_runtime)
+if(WIN32)
+    get_filename_component(LLVM_BIN "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    find_program(LLVM_NM llvm-nm HINTS "${LLVM_BIN}" REQUIRED)
+    set(CORE_DEF "${CMAKE_CURRENT_BINARY_DIR}/hackrecomp_core.def")
+    add_custom_command(OUTPUT "${CORE_DEF}"
+        COMMAND ${CMAKE_COMMAND} -DNM=${LLVM_NM} -DOUT=${CORE_DEF}
+                "-DLIBS=$<TARGET_FILE:librecomp>;$<TARGET_FILE:ultramodern>;$<TARGET_FILE:hackrecomp_runtime>"
+                -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/make_def.cmake"
+        DEPENDS ${GAME_FACING_LIBS} cmake/make_def.cmake
+        COMMENT "Listing the core's exports")
+    target_sources(hackrecomp_core PRIVATE "${CORE_DEF}")
+    target_link_libraries(hackrecomp_core PRIVATE ${GAME_FACING_LIBS} rt64 ${SDL2_LIBRARIES})
+else()
+    target_link_libraries(hackrecomp_core PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${GAME_FACING_LIBS}>"
+                                                  rt64 ${SDL2_LIBRARIES})
+endif()
 if(CMAKE_SYSTEM_NAME MATCHES "Linux")
     target_link_options(hackrecomp_core PRIVATE -Wl,--no-undefined)   # the core must not depend on any game
 endif()
@@ -99,6 +136,9 @@ install(FILES "${HACKRECOMP_ROOT}/runtime/hackrecomp_recomp.h" "${HACKRECOMP_ROO
               "${N64MR}/thirdparty/sse2neon/sse2neon.h"
         DESTINATION ${INC})
 install(DIRECTORY "${N64MR}/librecomp/include/" "${N64MR}/ultramodern/include/" DESTINATION ${INC})
+if(WIN32)
+    install(FILES ${SDL2_RUNTIME} ${DXC_RUNTIME} DESTINATION ${CMAKE_INSTALL_BINDIR})
+endif()
 install(FILES "${HACKRECOMP_ROOT}/LICENSE" "${HACKRECOMP_ROOT}/THIRD_PARTY_NOTICES.md"
         DESTINATION ${CMAKE_INSTALL_DATADIR}/doc/hackrecomp_core)
 install(EXPORT hackrecomp_core_targets NAMESPACE hackrecomp:: DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/hackrecomp_core)

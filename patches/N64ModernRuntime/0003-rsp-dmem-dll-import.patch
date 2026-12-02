@@ -1,0 +1,27 @@
+Give dmem's declaration a storage-class hook, RECOMP_RSP_DATA_API (rsp.hpp).
+
+Why: on Windows the core library (a DLL) holds librecomp, while each game's recompiled audio microcode, which reads
+dmem through rsp.hpp's macros, is in the game executable. Windows can't import data from a DLL implicitly, so the
+core builds librecomp with __declspec(dllexport) here and games compile with __declspec(dllimport). Empty by default.
+Applies to: N64ModernRuntime.
+Drop when: never, unless upstream adds an equivalent hook. Specific to this project's core library layout.
+
+diff --git a/librecomp/include/librecomp/rsp.hpp b/librecomp/include/librecomp/rsp.hpp
+index 748558c..d6fdda9 100644
+--- a/librecomp/include/librecomp/rsp.hpp
++++ b/librecomp/include/librecomp/rsp.hpp
+@@ -34,7 +34,13 @@ struct RspContext {
+ 
+ using RspUcodeFunc = RspExitReason(uint8_t* rdram, uint32_t ucode_addr);
+ 
+-extern uint8_t dmem[];
++// Storage-class hook for dmem, which recompiled microcode reads through the macros below. A runtime that builds
++// librecomp into a Windows DLL and the microcode into the executable sets it to __declspec(dllexport) for the DLL and
++// __declspec(dllimport) for the executable (Windows can't import data implicitly).
++#ifndef RECOMP_RSP_DATA_API
++#define RECOMP_RSP_DATA_API
++#endif
++extern RECOMP_RSP_DATA_API uint8_t dmem[];
+ extern uint16_t rspReciprocals[512];
+ extern uint16_t rspInverseSquareRoots[512];
+ 

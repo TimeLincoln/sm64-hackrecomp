@@ -3,9 +3,14 @@
   python -m hackpack reference --profile ID --vanilla ROM
   python -m hackpack create    --profile ID --vanilla ROM --hack HACK.z64 [--elf sm64.elf] --name NAME -o OUT.hackpack
   python -m hackpack verify    OUT.hackpack --vanilla ROM
+
+Players:
+  python -m hackpack build     GAME.hackpack --vanilla ROM [-o DIR]     package + vanilla ROM -> playable game
+  python -m hackpack rom       GAME.hackpack --vanilla ROM -o HACK.z64  only rebuild the hack ROM
+  python -m hackpack build     GAME.hackpack --rom HACK.z64 [-o DIR]    build from a ROM `rom` made (e.g. in WSL)
 """
 import argparse, json, subprocess, sys, tempfile, zipfile, pathlib, datetime
-from . import refbuild, symbols, patch, recomp, emuscan, rsp, saveid, rom as romlib
+from . import refbuild, symbols, patch, recomp, emuscan, rsp, saveid, build, rom as romlib
 from .expand import expand, collapse, Codecs, blocks_from_build, blocks_from_yay0_scan
 
 FORMAT = 3
@@ -151,7 +156,20 @@ def main():
             s.add_argument('-o', '--output', required=True)
         if name == 'verify': s.add_argument('package')
         if name == 'emulators': s.add_argument('--hack-source', required=True, help='the hack\'s HackerSM64 source tree')
+    s = sub.add_parser('rom', help='rebuild the hack ROM from a package and your vanilla ROM')
+    s.add_argument('package'); s.add_argument('--vanilla', required=True, help='your Super Mario 64 (USA) .z64')
+    s.add_argument('--source', help='local HackerSM64 git mirror instead of the profile URL')
+    s.add_argument('-o', '--output', required=True, help='where to write the hack ROM (.z64)')
+    s = sub.add_parser('build', help='build a playable game from a package and your vanilla ROM')
+    s.add_argument('package')
+    g = s.add_mutually_exclusive_group(required=True)
+    g.add_argument('--vanilla', help='your Super Mario 64 (USA) .z64')
+    g.add_argument('--rom', help='a hack ROM already rebuilt with `hackpack rom` (e.g. in WSL on Windows)')
+    s.add_argument('--source', help='local HackerSM64 git mirror instead of the profile URL')
+    s.add_argument('-o', '--output', help='folder to put the game in (default: the current folder)')
+    s.add_argument('--folder', action='store_true', help='on Linux, make a plain folder instead of an AppImage')
     a = ap.parse_args()
-    {'reference': cmd_reference, 'create': cmd_create, 'verify': cmd_verify, 'emulators': cmd_emulators}[a.cmd](a)
+    {'reference': cmd_reference, 'create': cmd_create, 'verify': cmd_verify, 'emulators': cmd_emulators,
+     'rom': build.cmd_rom, 'build': build.cmd_build}[a.cmd](a)
 
 main()

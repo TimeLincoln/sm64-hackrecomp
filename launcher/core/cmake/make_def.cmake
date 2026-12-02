@@ -1,0 +1,45 @@
+# Writes the Windows export list (.def) of the core DLL: every C symbol defined in the given static libraries.
+#
+#   cmake -DNM=<llvm-nm> -DOUT=<file.def> -DLIBS=<lib;lib;...> -P make_def.cmake
+#
+# Generated game code calls the runtime by C name (osCreateMesgQueue_recomp, get_function, ...), so all of librecomp,
+# ultramodern and our runtime is exported; C++ (mangled) names are not, as game code never uses them. Listing a symbol
+# here also makes the linker pull it out of its library, which on Linux takes --whole-archive instead.
+execute_process(COMMAND "${NM}" --extern-only --defined-only --format=posix ${LIBS}
+    OUTPUT_VARIABLE listing RESULT_VARIABLE rc)
+if(NOT rc EQUAL 0)
+    message(FATAL_ERROR "llvm-nm failed on ${LIBS}")
+endif()
+string(REPLACE "\n" ";" lines "${listing}")
+set(functions "")
+set(data "")
+foreach(line IN LISTS lines)
+    if(line MATCHES "^([A-Za-z_][A-Za-z0-9_]*) ([TtWwDdBbRr]) ")
+        set(name "${CMAKE_MATCH_1}")
+        string(TOUPPER "${CMAKE_MATCH_2}" type)
+        if(name MATCHES "^(__imp_|_tls_|__guard|_load_config)")
+            continue()
+        endif()
+        if(type STREQUAL "T" OR type STREQUAL "W")
+            list(APPEND functions "${name}")
+        else()
+            list(APPEND data "${name}")
+        endif()
+    endif()
+endforeach()
+list(REMOVE_DUPLICATES functions)
+list(REMOVE_DUPLICATES data)
+list(REMOVE_ITEM data ${functions})
+list(SORT functions)
+list(SORT data)
+set(def "EXPORTS\n")
+foreach(f IN LISTS functions)
+    string(APPEND def "    ${f}\n")
+endforeach()
+foreach(d IN LISTS data)
+    string(APPEND def "    ${d} DATA\n")
+endforeach()
+file(WRITE "${OUT}" "${def}")
+list(LENGTH functions nf)
+list(LENGTH data nd)
+message(STATUS "core exports: ${nf} functions, ${nd} data")

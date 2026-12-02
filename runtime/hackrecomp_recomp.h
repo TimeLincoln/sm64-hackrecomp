@@ -21,7 +21,14 @@ _Static_assert(sizeof(void *) == 8, "HackRecomp needs a 64-bit host");
 
 #define HACKRECOMP_TLB_PAGE_SHIFT 12
 #define HACKRECOMP_TLB_PAGES      (1u << (32 - HACKRECOMP_TLB_PAGE_SHIFT))
-extern uint32_t hackrecomp_tlb[HACKRECOMP_TLB_PAGES];   /* virtual 4 KB page -> rdram byte offset of the page */
+/* The table lives in the core library. On Windows, game code must import data from a DLL explicitly (the core
+   exports it through its .def file); elsewhere the dynamic linker resolves it directly. */
+#if defined(_WIN32) && !defined(HACKRECOMP_CORE_BUILD)
+#define HACKRECOMP_IMPORT __declspec(dllimport)
+#else
+#define HACKRECOMP_IMPORT
+#endif
+extern HACKRECOMP_IMPORT uint32_t hackrecomp_tlb[HACKRECOMP_TLB_PAGES];   /* virtual 4 KB page -> rdram byte offset */
 
 /* Hardware registers and the cartridge (physical 0x04000000-0x1FFFFFFF) seen through KSEG1 land in their own
    zero-initialised region at this offset, so status polls read "idle" and stray writes hit nothing.
