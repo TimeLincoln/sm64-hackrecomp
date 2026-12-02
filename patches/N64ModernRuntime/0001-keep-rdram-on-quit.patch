@@ -1,3 +1,11 @@
+Keep game memory mapped when recomp::start returns (recomp.cpp).
+
+Why: game threads are cooperative and are not stopped on quit; the one running at that moment may still be finishing
+a frame when recomp::start frees guest memory, which crashed about 1 in 6 quits. Our core exits the process right
+after recomp::start returns, so the OS reclaims the memory instead.
+Applies to: N64ModernRuntime.
+Drop when: upstream stops game threads before freeing memory. Specific to how this project exits.
+
 diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
 index 850689d..47a3bfa 100644
 --- a/librecomp/src/recomp.cpp

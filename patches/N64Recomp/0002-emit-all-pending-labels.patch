@@ -1,3 +1,11 @@
+Emit every pending branch label, not just one per instruction (recompilation.cpp).
+
+Why: a bug in N64Recomp. When a function contains a jump to an address just before its own start (a tail call),
+that target used up a label slot and every later label in the function was emitted at the wrong instruction,
+miscompiling branches. It corrupted saved registers in Mario's airborne actions (the gameplay crash).
+Applies to: N64Recomp (the recompiler).
+Drop when: upstream fixes it; this is a general bug and could be offered upstream.
+
 diff --git a/src/recompilation.cpp b/src/recompilation.cpp
 index e6761f4..9cbe297 100644
 --- a/src/recompilation.cpp

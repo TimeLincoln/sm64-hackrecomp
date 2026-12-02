@@ -1,0 +1,28 @@
+# Third-party projects the recompiler and the core library are built from. None of them publishes versioned
+# releases, so each is pinned to the commit this project was built and tested with; every sm64-hackrecomp release
+# therefore records exactly which runtime it uses. Our patches to them (patches/<project>/) are maintained here, as
+# part of this project, and apply to these commits.
+#
+#   python tools/fetch_third_party.py [--dest .cache/third_party]
+#
+# clones each project at its commit (with submodules) and applies its patches in order.
+#
+# To move to a newer upstream: change `commit`, fetch into a fresh directory, fix or drop any patch the script
+# reports as no longer applying, and re-test. Each patch's header says why it exists and when it can be dropped.
+# If a project starts tagging real releases, pin to the tag's commit instead.
+
+[N64Recomp]   # the recompiler and RSPRecomp (build time only)
+url = "https://github.com/N64Recomp/N64Recomp.git"
+commit = "598ce2080004a5672d604dceadbda436045307b7"
+patches = "N64Recomp"
+
+[N64ModernRuntime]   # librecomp + ultramodern (in the core library)
+url = "https://github.com/N64Recomp/N64ModernRuntime.git"
+commit = "e4342ae030a9d94aa97a81aafd3368ed7daa74df"
+patches = "N64ModernRuntime"
+# Its N64Recomp submodule supplies recomp.h, which generated code includes: it needs the same N64Recomp patches.
+submodule_patches = { "N64Recomp" = "N64Recomp" }
+
+[rt64]   # the renderer (in the core library); used unmodified
+url = "https://github.com/rt64/rt64.git"
+commit = "d9817c68ffd7328cd0af383af124971489366e18"

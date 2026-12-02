@@ -1,3 +1,11 @@
+Make RDRAM_OFFSET overridable (recomp.h).
+
+Why: generated code translates every guest address with RDRAM_OFFSET. HackerSM64 uses the TLB, KSEG1 and hardware
+registers, so our runtime (runtime/hackrecomp_recomp.h) supplies its own translation; this patch only wraps the
+default definition in #ifndef so that is possible.
+Applies to: N64Recomp, and N64ModernRuntime's N64Recomp submodule (its recomp.h is what generated code includes).
+Drop when: never, unless upstream adds an equivalent hook. Specific to this project.
+
 diff --git a/include/recomp.h b/include/recomp.h
 index 73f3e73..8160499 100644
 --- a/include/recomp.h

@@ -3,7 +3,8 @@
 Toolchain for shipping HackerSM64 ROM hacks as native PC games, without sharing the hack's source or any
 Nintendo content. Players supply only their own Super Mario 64 (USA) ROM.
 
-Status: **packager prototype (Linux)**. Launcher/recompiler not started.
+Status: **prototype (Linux)**. Packager, recompiler and launcher work end to end on the v2.3.0 test hack;
+Windows and macOS builds are not yet tested.
 
 ## Packager (`python -m hackpack`)
 The hacker's package is a diff against a *reference build* — public HackerSM64 at a pinned commit, built
@@ -69,6 +70,43 @@ project64_3, project64_1_2, cen64. Each lists the result HackerSM64's detection 
 family. At recompile time `detect_emulator()` is replaced by a hook that writes that result, so none of the probes
 run. v2.0.9 has no per-emulator detection and only tells console from emulator. Not offered: Wii VC (its EEPROM
 blobs can't run in the port) and libpl (Parallel Launcher reports no libpl support).
+
+## Launcher: the core and the game executable
+
+A playable game is two parts:
+
+- **The core** (`launcher/core`, `libhackrecomp_core`): N64ModernRuntime, RT64, SDL2 and this project's runtime, as
+  one shared library. It contains no game or hack code and is the only binary that is ever distributed. It is
+  GPL-3.0, with its source here.
+- **The game executable** (`launcher/game`): the code N64Recomp and RSPRecomp generate from the hack ROM, plus a
+  small `main` that describes the game to the core. It is built on the player's machine from their own ROM and is
+  never distributed.
+
+Fetch the third-party runtime (pinned commits, with this project's patches applied; see `third_party.toml`):
+
+    python tools/fetch_third_party.py          # into .cache/third_party
+
+Build and install the core once:
+
+    cmake -S launcher/core -B core-build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DHACKRECOMP_THIRD_PARTY=.cache/third_party -DCMAKE_INSTALL_PREFIX=<core dir>
+    cmake --build core-build && cmake --install core-build --component hackrecomp_core
+
+Then build a hack's game against it (a few seconds; only the generated code is compiled):
+
+    cmake -S launcher/game -B game-build -G Ninja -DCMAKE_C_COMPILER=clang -DCMAKE_CXX_COMPILER=clang++ \
+        -DCMAKE_PREFIX_PATH=<core dir> -DHACKRECOMP_GAME_DIR=<recompiled output> -DHACKRECOMP_ROM=<hack.z64> \
+        -DHACKRECOMP_GAME_ID=<save_id> -DHACKRECOMP_SAVE_FORMAT=<save_format> -DHACKRECOMP_GAME_NAME="<name>"
+    cmake --build game-build
+
+`launcher/core/include/hackrecomp/game.h` is the interface between the two; `HACKRECOMP_GAME_ABI` changes when it
+does, and the core refuses games built against another version. When a hack ships its own copy of a C library
+routine (`memcpy`, `sprintf`, ...), the game uses it; the core's versions are fallbacks.
+
+N64Recomp, N64ModernRuntime and RT64 publish no versioned releases, so `third_party.toml` pins each to the commit
+this project is tested with. The patches in `patches/` are maintained here as part of this project; each one's
+header says why it exists and when it can be dropped. To move to a newer upstream, change the pin, fetch into a fresh
+directory, and fix or drop any patch the script reports as no longer applying.
 
 ## License
 
