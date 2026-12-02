@@ -1,0 +1,25 @@
+diff --git a/librecomp/src/recomp.cpp b/librecomp/src/recomp.cpp
+index 850689d..47a3bfa 100644
+--- a/librecomp/src/recomp.cpp
++++ b/librecomp/src/recomp.cpp
+@@ -996,17 +996,7 @@ void recomp::start(const recomp::Configuration& cfg) {
+     ultramodern::join_thread_cleaner_thread();
+     ultramodern::join_saving_thread();
+     
+-    // Free rdram.
+-    bool free_failed;
+-#ifdef _WIN32
+-    // VirtualFree returns zero on failure.
+-    free_failed = (VirtualFree(rdram, 0, MEM_RELEASE) == 0);
+-#else
+-    // munmap returns -1 on failure.
+-    free_failed = (munmap(rdram, allocation_size) == -1);
+-#endif
+-
+-    if (free_failed) {
+-        printf("Failed to free rdram\n");
+-    }
++    // rdram is intentionally not freed. Game threads are not stopped on quit: the one that is running at that moment
++    // keeps executing until its next scheduler call, and unmapping rdram under it crashes the process on exit.
++    // The memory is reclaimed by the OS when the process exits.
+ }

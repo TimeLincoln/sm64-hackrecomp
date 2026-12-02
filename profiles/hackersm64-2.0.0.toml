@@ -1,0 +1,11 @@
+# Reference profile: plain HackerSM64 v2.0.0, default config.
+id = "hackersm64-2.0.0"
+repo = "https://github.com/HackerN64/HackerSM64.git"
+commit = "f3e61a31aa9f2963d004770bf3f0bc5b61db5d48"
+vanilla_sha1 = "9bef1128717f958171a4afac3ed78ee2bb4e86ce"   # Super Mario 64 (USA), z64
+gcc = "12"
+default_compress = "rnc1"
+make_args = ["VERSION=us"]
+emutest_family = "2.0"
+rom_path = "build/us_n64/sm64.z64"
+unsupported = "level linking fails with GCC 12 + the bundled old ld, and the build also wants a JP ROM; needs an older toolchain"

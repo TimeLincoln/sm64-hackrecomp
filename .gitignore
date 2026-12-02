@@ -1,0 +1,8 @@
+# Never commit game content: ROMs, patches built from them, caches, generated packages.
+.cache/
+*.z64
+*.n64
+*.v64
+*.bps
+*.hackpack
+__pycache__/

@@ -1,0 +1,59 @@
+# Emulator profiles for `create --target emulator --emulator <id>` (and the packager GUI's dropdown).
+#
+# Each profile says what HackerSM64's emulator detection would conclude on that emulator, per family of releases.
+# The PC port does not run the probes; at recompile time detect_emulator() is replaced by a hook that writes this
+# result. Values are copied from each family's src/game/emutest.h; the detection order is from emutest.c.
+#
+#   family "2.0" (v2.0.9):        no emutest.c; render_init() only tells console from emulator (DPC registers),
+#                                 so every emulator profile behaves as a generic emulator there.
+#   family "2.1" (v2.1.0-2.3.0):  `enum Emulator gEmulator` (s32); gSupportsLibpl (u8, v2.2.0+) forced to 0.
+#   family "2.4" (v2.4.0):        detect_emulator() returns the u8 gEmulator value and ORs gSystemCapabilities:
+#                                 CACHING 1, FLOAT_ROUNDING_MODE 2, LIBPL 4, SOFTWARE_FRAMEBUFFER 8.
+#
+# Not offered: Wii VC (the port can't run VC's EEPROM blobs, so saving would break), and libpl itself (Parallel
+# Launcher's API is not implemented; Parallel Launcher reports no libpl support).
+
+[console]
+label = "Console (real N64 hardware)"
+family_2_1 = 0x0800                              # EMU_CONSOLE
+family_2_4 = { emulator = 0x01, caps = 0x08 }    # EMU_CONSOLE, SOFTWARE_FRAMEBUFFER
+
+[parallel_launcher]
+label = "Parallel Launcher / ParallelN64"
+family_2_1 = 0x0200                              # EMU_PARALLELN64
+family_2_4 = { emulator = 0x20, caps = 0x00 }    # EMU_PARALLEL_LAUNCHER (libpl capability withheld)
+
+[simple64]
+label = "simple64"
+family_2_1 = 0x0100                              # EMU_SIMPLE64
+family_2_4 = { emulator = 0x40, caps = 0x03 }    # EMU_OTHER, rounding + caching
+
+[ares]
+label = "ares"
+family_2_1 = 0x0400                              # EMU_ARES
+family_2_4 = { emulator = 0x01, caps = 0x08 }    # v2.4.0 treats DPC-accurate emulators as console
+
+[mupen64plus]
+label = "Mupen64Plus (RetroArch Mupen64Plus-Next)"
+family_2_1 = 0x0040                              # EMU_MUPEN64PLUS_NEXT
+family_2_4 = { emulator = 0x10, caps = 0x02 }    # EMU_MUPEN
+
+[project64_4]
+label = "Project64 4.x"
+family_2_1 = 0x0010                              # EMU_PROJECT64_4
+family_2_4 = { emulator = 0x40, caps = 0x02 }    # EMU_OTHER ("Project64 4.0 will be detected here")
+
+[project64_3]
+label = "Project64 2.4 - 3.x"
+family_2_1 = 0x0008                              # EMU_PROJECT64_3
+family_2_4 = { emulator = 0x08, caps = 0x02 }    # EMU_PROJECT64_3
+
+[project64_1_2]
+label = "Project64 1.6 - 2.3"
+family_2_1 = 0x0006                              # EMU_PROJECT64_1_OR_2
+family_2_4 = { emulator = 0x04, caps = 0x02 }    # EMU_PROJECT64_1_OR_2
+
+[cen64]
+label = "CEN64"
+family_2_1 = 0x0080                              # EMU_CEN64
+family_2_4 = { emulator = 0x40, caps = 0x02 }    # EMU_OTHER

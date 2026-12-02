@@ -1,0 +1,11 @@
+# Reference profile: plain HackerSM64 v2.2.0, default config.
+id = "hackersm64-2.2.0"
+repo = "https://github.com/HackerN64/HackerSM64.git"
+commit = "3e5d14e65004fffa0353843a125b4350ef7374e2"
+vanilla_sha1 = "9bef1128717f958171a4afac3ed78ee2bb4e86ce"   # Super Mario 64 (USA), z64
+gcc = "12"
+default_compress = "rnc1"
+make_args = ["VERSION=us"]
+emutest_family = "2.1"
+rom_path = "build/us_n64/sm64.z64"
+reference_sha1 = "0faa7eff9d5bb27e167cfda1a5e43deaed5fdedf"

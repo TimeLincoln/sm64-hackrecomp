@@ -1,0 +1,15 @@
+diff --git a/src/recompilation.cpp b/src/recompilation.cpp
+index e6761f4..9cbe297 100644
+--- a/src/recompilation.cpp
++++ b/src/recompilation.cpp
+@@ -845,7 +845,9 @@ bool recompile_function_impl(GeneratorType& generator, const N64Recomp::Context&
+                 generator.emit_goto(fmt::format("skip_{}", num_likely_branches));
+             }
+             // If there are any other branch labels to insert and we're at the next one, insert it
+-            if (cur_label != branch_labels.end() && vram >= *cur_label) {
++            // Emit every pending label up to this instruction: labels outside the function (tail-call targets of `j`)
++            // sort before it, and emitting only one per instruction would push later in-function labels too far.
++            while (cur_label != branch_labels.end() && vram >= *cur_label) {
+                 generator.emit_label(fmt::format("L_{:08X}", *cur_label));
+                 ++cur_label;
+             }

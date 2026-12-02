@@ -1,0 +1,12 @@
+# Reference profile: plain HackerSM64 v2.3.0, default config, built with GCC 12.
+id = "hackersm64-2.3.0"
+repo = "https://github.com/HackerN64/HackerSM64.git"
+commit = "9ef945296b2f56d11702a636e85f5543e2f07669"
+vanilla_sha1 = "9bef1128717f958171a4afac3ed78ee2bb4e86ce"   # Super Mario 64 (USA), z64
+gcc = "12"
+default_compress = "yay0"
+make_args = ["VERSION=us"]
+emutest_family = "2.1"
+rom_path = "build/us_n64/sm64.z64"
+# Expected reference ROM hash; the launcher refuses to patch if its build differs.
+reference_sha1 = "dfdc1890291a641a7ef346d0b4074f5f1d922686"
