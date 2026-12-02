@@ -1,7 +1,10 @@
 /* libultra's C library functions, which N64Recomp leaves to the runtime (`*_recomp`). Guest memory goes through the
  * same translated access as the game (hackrecomp_recomp.h), so strings in TLB-mapped segments work.
  * Calling convention (o32): integer args a0-a3 then the stack at sp+0x10; float args in f12; results in v0 / f0;
- * structs are returned through a hidden pointer in a0. */
+ * structs are returned through a hidden pointer in a0.
+ *
+ * These live in the core library and are fallbacks: when a hack ships its own copy of one of these routines,
+ * N64Recomp recompiles it into the game executable, and that copy (the hack's own code) is the one used. */
 #include "hackrecomp_recomp.h"
 #include <math.h>
 #include <stdio.h>

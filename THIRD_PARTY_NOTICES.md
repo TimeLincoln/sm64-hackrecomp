@@ -1,8 +1,21 @@
 # Third-party notices
 
 sm64-hackrecomp is licensed under the GNU General Public License v3.0 (see `LICENSE`). It builds on the projects
-below. All of their licenses are compatible with GPL-3.0; anyone distributing a launcher binary must ship it under
+below. All of their licenses are compatible with GPL-3.0; anyone distributing the core library must ship it under
 GPL-3.0 with its source (including the patches in `patches/`) and keep the notices of the components it contains.
+
+## What the GPL covers
+
+This is a description of how the project is built, not legal advice.
+
+- **The core library** (`libhackrecomp_core`: N64ModernRuntime, RT64, SDL2 and this project's code) is the only
+  binary that is distributed. It is GPL-3.0; its source is this repository plus the third-party projects listed
+  below, with the patches in `patches/`. It contains no game or hack code.
+- **A hack's package** (made with `hackpack create`) is a patch against a public HackerSM64 build plus metadata.
+  It contains no code from this project or the projects below, and nothing in it is linked with them.
+- **A hack's game executable** is generated and compiled on the player's own machine from their own ROM, and is
+  never distributed. The GPL places conditions on distributing a program, not on building or running it for
+  yourself, so hackers are not asked to publish their hack's source under GPL-3.0 or any other license.
 
 ## Code in this repository derived from other projects
 
@@ -38,7 +51,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ```
 
-## Linked into the launcher (not included in this repository)
+## Linked into the core library (not included in this repository)
 
 | Component | License |
 |---|---|

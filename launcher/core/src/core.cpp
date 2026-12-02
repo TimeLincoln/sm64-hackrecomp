@@ -1,10 +1,13 @@
-// HackRecomp launcher: runs one recompiled HackerSM64 hack with N64ModernRuntime, RT64 and SDL2.
+// The hackrecomp core: runs one recompiled HackerSM64 hack with N64ModernRuntime, RT64 and SDL2.
 //
-//   hackrecomp [hack.z64]
+// A hack's game executable (built locally, see launcher/game) describes its recompiled code with a HackrecompGame and
+// calls hackrecomp_run(). Players start it as
+//
+//   <game> [hack.z64]
 //
 // The ROM is the hack ROM the player rebuilt from their own vanilla ROM and the hacker's package; the recompiled
-// code linked into this program was generated from that same ROM, and only that ROM is accepted. Once accepted it
-// is kept in the data folder, so later launches need no argument.
+// code was generated from that same ROM, and only that ROM is accepted. Once accepted it is kept in the data folder,
+// so later launches need no argument.
 #include <SDL.h>
 #if defined(_WIN32) || defined(__APPLE__)
 #include <SDL_syswm.h>   // not on Linux: it pulls in X11, whose `None` macro clashes with ultramodern's enums
@@ -29,23 +32,18 @@
 #include "ultramodern/input.hpp"
 #include "ultramodern/threads.hpp"
 
-#include "rom_identity.h"
+#include "hackrecomp/game.h"
 #include "rt64_context.hpp"
+#include "sections.hpp"
 
 #ifdef __APPLE__
 #include <SDL_metal.h>
 #endif
 
-// generated / glue code
-extern "C" void recomp_entrypoint(uint8_t *rdram, recomp_context *ctx);
-gpr get_entrypoint_address();
-RspExitReason aspMain(uint8_t *rdram, uint32_t ucode_addr);
-void hackrecomp_register_sections();
-void hackrecomp_register_fixed_sections(uint8_t *rdram, recomp_context *ctx);
-
 namespace {
 
-const std::u8string game_id = u8"" HACKRECOMP_GAME_ID;
+const HackrecompGame *game;   // set by hackrecomp_run, which every callback here runs after
+std::u8string game_id;
 
 // ---------------------------------------------------------------- window and events
 
@@ -67,7 +65,7 @@ ultramodern::renderer::WindowHandle create_window(ultramodern::gfx_callbacks_t::
 #elif defined(__linux__)
     flags |= SDL_WINDOW_VULKAN;
 #endif
-    window = SDL_CreateWindow(HACKRECOMP_GAME_NAME, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960, flags);
+    window = SDL_CreateWindow(game->name, SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED, 1280, 960, flags);
     if (!window) {
         fprintf(stderr, "SDL_CreateWindow failed: %s\n", SDL_GetError());
         std::exit(EXIT_FAILURE);
@@ -249,15 +247,15 @@ size_t get_frames_remaining() {
 // ---------------------------------------------------------------- RSP, errors
 
 RspUcodeFunc *get_rsp_microcode(const OSTask *task) {
-    return task->t.type == M_AUDTASK ? aspMain : nullptr;   // graphics tasks go to RT64
+    return task->t.type == M_AUDTASK ? game->audio_ucode : nullptr;   // graphics tasks go to RT64
 }
 
 void message_box(const char *msg) {
     fprintf(stderr, "%s\n", msg);
-    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, HACKRECOMP_GAME_NAME, msg, window);
+    SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, game->name, msg, window);
 }
 
-// Save format: the hacker raises HACKRECOMP_SAVE_FORMAT in a release that can't load older saves. When it differs
+// Save format: the hacker raises the package's save_format in a release that can't load older saves. When it differs
 // from the format recorded on the last run, the existing saves folder is moved aside (never deleted) and the player
 // is told where it went. Data folders from before this existed count as format 1.
 void check_save_format(const std::filesystem::path &dir) {
@@ -268,7 +266,9 @@ void check_save_format(const std::filesystem::path &dir) {
 
     std::error_code ec;
     const bool have_saves = fs::is_directory(saves, ec) && !fs::is_empty(saves, ec);
-    if (previous != HACKRECOMP_SAVE_FORMAT && have_saves) {
+    const long format = game->save_format;
+    const std::string name = game->name;
+    if (previous != format && have_saves) {
         char date[16];
         const std::time_t now = std::time(nullptr);
         std::strftime(date, sizeof date, "%Y-%m-%d", std::localtime(&now));
@@ -277,30 +277,30 @@ void check_save_format(const std::filesystem::path &dir) {
             moved = dir / ("saves (format " + std::to_string(previous) + ", moved " + date + ") " + std::to_string(n));
         fs::rename(saves, moved, ec);
         if (ec) {
-            const std::string msg = "This version of " HACKRECOMP_GAME_NAME " can't use saves from earlier versions, "
+            const std::string msg = "This version of " + name + " can't use saves from earlier versions, "
                                     "and they could not be moved aside (" + ec.message() + "). Move this folder away "
                                     "yourself to start fresh:\n\n" + saves.string();
             message_box(msg.c_str());
             std::exit(EXIT_FAILURE);
         }
-        const std::string msg = "This version of " HACKRECOMP_GAME_NAME " can't use saves from earlier versions, so "
+        const std::string msg = "This version of " + name + " can't use saves from earlier versions, so "
                                 "it starts with new save files. Your old saves were kept here:\n\n" + moved.string();
         fprintf(stderr, "%s\n", msg.c_str());
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, HACKRECOMP_GAME_NAME, msg.c_str(), nullptr);
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, game->name, msg.c_str(), nullptr);
     }
-    if (previous != HACKRECOMP_SAVE_FORMAT || !fs::exists(marker, ec)) {
+    if (previous != format || !fs::exists(marker, ec)) {
         std::ofstream out{ marker };
-        out << HACKRECOMP_SAVE_FORMAT << "\n";
+        out << format << "\n";
     }
 }
 
-const char *rom_error(recomp::RomValidationError e) {
+std::string rom_error(recomp::RomValidationError e) {
     using E = recomp::RomValidationError;
     switch (e) {
         case E::FailedToOpen: return "The ROM file could not be opened.";
         case E::NotARom: return "This file is not an N64 ROM.";
         case E::IncorrectVersion:
-            return "This is a different build of " HACKRECOMP_GAME_NAME " than the one this program was made for. "
+            return "This is a different build of " + std::string(game->name) + " than the one this program was made for. "
                    "Rebuild the ROM from your vanilla ROM and the hack's package.";
         default:
             return "This is not the ROM this program was made for. It needs the hack ROM rebuilt from your vanilla "
@@ -310,26 +310,37 @@ const char *rom_error(recomp::RomValidationError e) {
 
 } // namespace
 
-int main(int argc, char **argv) {
-    char *pref = SDL_GetPrefPath("HackRecomp", HACKRECOMP_GAME_ID);
+extern "C" HACKRECOMP_CORE_API int hackrecomp_run(int argc, char **argv, const HackrecompGame *g) {
+    game = g;
+    if (game->abi != HACKRECOMP_GAME_ABI) {
+        const std::string msg = "This game was built for a different version of the hackrecomp core library (interface "
+                                + std::to_string(game->abi) + ", this library has " + std::to_string(HACKRECOMP_GAME_ABI)
+                                + "). Rebuild the game against this core.";
+        fprintf(stderr, "%s\n", msg.c_str());
+        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "hackrecomp", msg.c_str(), nullptr);
+        return EXIT_FAILURE;
+    }
+    game_id = std::u8string(reinterpret_cast<const char8_t *>(game->save_id));
+
+    char *pref = SDL_GetPrefPath("HackRecomp", game->save_id);
     const std::filesystem::path config_dir = pref ? std::filesystem::path(pref) : std::filesystem::current_path();
     SDL_free(pref);
     recomp::register_config_path(config_dir);
 
-    hackrecomp_register_sections();
+    hackrecomp_register_sections(*game);
 
-    // The game is identified by the ROM it was recompiled from (generated/rom_identity.h, made at build time).
-    recomp::GameEntry game{};
-    game.rom_hash = HACKRECOMP_ROM_XXH3;
-    game.internal_name = HACKRECOMP_ROM_INTERNAL_NAME;
-    game.display_name = HACKRECOMP_GAME_NAME;
-    game.game_id = game_id;
-    game.save_type = recomp::SaveType::AllowAll;
-    game.is_enabled = true;
-    game.entrypoint_address = get_entrypoint_address();
-    game.entrypoint = recomp_entrypoint;
-    game.on_init_callback = hackrecomp_register_fixed_sections;
-    recomp::register_game(game);
+    // The game is identified by the ROM it was recompiled from (the game executable computes this at build time).
+    recomp::GameEntry entry{};
+    entry.rom_hash = game->rom_xxh3;
+    entry.internal_name = game->rom_internal_name;
+    entry.display_name = game->name;
+    entry.game_id = game_id;
+    entry.save_type = recomp::SaveType::AllowAll;
+    entry.is_enabled = true;
+    entry.entrypoint_address = game->entrypoint_address;
+    entry.entrypoint = game->entrypoint;
+    entry.on_init_callback = hackrecomp_register_fixed_sections;
+    recomp::register_game(entry);
 
     // A ROM given on the command line is checked against that identity and, if it matches, kept in the data
     // folder; later launches can then omit it. librecomp accepts .z64, .n64 and .v64 byte orders.

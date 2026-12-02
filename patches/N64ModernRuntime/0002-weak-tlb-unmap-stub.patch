@@ -1,0 +1,22 @@
+Make librecomp's empty osUnmapTLBAll_recomp stub weak (ultra_stubs.cpp).
+
+Why: our runtime implements the TLB (runtime/hackrecomp_tlb.c). The core library links librecomp whole, so the stub
+and our implementation would clash; as a weak symbol the stub yields to ours.
+Applies to: N64ModernRuntime.
+Drop when: upstream implements or removes the stub. Specific to this project's core library layout.
+
+diff --git a/librecomp/src/ultra_stubs.cpp b/librecomp/src/ultra_stubs.cpp
+index 9dd263b..4b408ee 100644
+--- a/librecomp/src/ultra_stubs.cpp
++++ b/librecomp/src/ultra_stubs.cpp
+@@ -3,7 +3,9 @@
+ #include "recomp.h"
+ 
+ // None of these functions need to be reimplemented, so stub them out
+-extern "C" void osUnmapTLBAll_recomp(uint8_t * rdram, recomp_context * ctx) {
++// Weak, so that a runtime implementing the TLB can provide its own (e.g. when librecomp is linked whole into a
++// shared library together with that runtime).
++extern "C" __attribute__((weak)) void osUnmapTLBAll_recomp(uint8_t * rdram, recomp_context * ctx) {
+     // TODO this will need to be implemented in the future for any games that actually use the TLB
+ }
+ 
