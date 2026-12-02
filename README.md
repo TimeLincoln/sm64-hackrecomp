@@ -69,3 +69,8 @@ project64_3, project64_1_2, cen64. Each lists the result HackerSM64's detection 
 family. At recompile time `detect_emulator()` is replaced by a hook that writes that result, so none of the probes
 run. v2.0.9 has no per-emulator detection and only tells console from emulator. Not offered: Wii VC (its EEPROM
 blobs can't run in the port) and libpl (Parallel Launcher reports no libpl support).
+
+## License
+
+GPL-3.0 (see `LICENSE`). The launcher links N64ModernRuntime, which is GPL-3.0; every other component is under a
+GPL-3.0-compatible license. Details and the notices to keep when distributing builds: `THIRD_PARTY_NOTICES.md`.
