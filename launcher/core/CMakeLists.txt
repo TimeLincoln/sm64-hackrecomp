@@ -113,6 +113,8 @@ if(WIN32)
         COMMENT "Listing the core's exports")
     target_sources(hackrecomp_core PRIVATE "${CORE_DEF}")
     target_link_libraries(hackrecomp_core PRIVATE ${GAME_FACING_LIBS} rt64 ${SDL2_LIBRARIES})
+    # third-party targets link SDL2 / SDL2main by bare name
+    target_link_directories(hackrecomp_core PRIVATE "${SDL2_DIR_WIN}/lib/x64")
 else()
     target_link_libraries(hackrecomp_core PRIVATE "$<LINK_LIBRARY:WHOLE_ARCHIVE,${GAME_FACING_LIBS}>"
                                                   rt64 ${SDL2_LIBRARIES})
