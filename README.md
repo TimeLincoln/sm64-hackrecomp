@@ -126,6 +126,12 @@ pre-release. Linux releases are AppImages that also carry the MIPS GCC for refer
 and appimagetool; `tools/package_release.py` assembles them. CI links a hand-written stand-in game
 (`launcher/game/tests/smoke`) against each core; releases contain no game content.
 
+## Contributors
+
+- [TimeLincoln](https://github.com/TimeLincoln): project lead
+- Claude (Anthropic): co-developer, via [Claude Code](https://claude.com/claude-code); credited as co-author on
+  each commit
+
 ## License
 
 GPL-3.0 (see `LICENSE`). The launcher links N64ModernRuntime, which is GPL-3.0; every other component is under a
