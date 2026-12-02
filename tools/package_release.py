@@ -40,7 +40,7 @@ def assemble(a, root):
 
 def appimage(a, out_dir):
     sys.path.insert(0, str(ROOT))
-    from hackpack.build import _png
+    from hackpack.build import _png, normalize_modes
     arch = platform.machine()
     appdir = out_dir / 'AppDir'
     shutil.rmtree(appdir, ignore_errors=True)
@@ -62,6 +62,7 @@ PYTHONPATH="$R" exec python3 -m hackpack "$@"
         '[Desktop Entry]\nType=Application\nName=sm64-hackrecomp\nExec=sm64-hackrecomp\nIcon=sm64-hackrecomp\n'
         'Categories=Development;\nTerminal=true\n')
     (appdir / 'sm64-hackrecomp.png').write_bytes(_png())
+    normalize_modes(appdir)
     out = out_dir / f'sm64-hackrecomp-{a.version}-{arch}.AppImage'
     tool = pathlib.Path(a.appimagetool) / 'AppRun'
     env = dict(os.environ, ARCH=arch)

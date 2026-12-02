@@ -166,6 +166,13 @@ def appimagetool():
     return tool, runtime
 
 
+def normalize_modes(root):
+    """AppImages are run by other users than the one who built them: folders and executables 0755, other files 0644."""
+    for p in [root, *root.rglob('*')]:
+        if p.is_symlink(): continue
+        p.chmod(0o755 if p.is_dir() or p.stat().st_mode & 0o100 else 0o644)
+
+
 def make_appimage(meta, appdir, out_file):
     sid = meta['save_id']
     (appdir / 'AppRun').write_text('#!/bin/sh\nHERE="$(dirname "$(readlink -f "$0")")"\n'
@@ -175,6 +182,7 @@ def make_appimage(meta, appdir, out_file):
         f'[Desktop Entry]\nType=Application\nName={meta["name"]}\nExec={sid}\nIcon={sid}\nCategories=Game;\n'
         'Comment=Built locally by sm64-hackrecomp from your own ROM\nTerminal=false\n')
     (appdir / f'{sid}.png').write_bytes(_png())
+    normalize_modes(appdir)
     tool, runtime = appimagetool()
     cmd = [tool, '--no-appstream', *(['--runtime-file', runtime] if runtime else []), appdir, out_file]
     env = dict(os.environ, ARCH=platform.machine(), APPIMAGE_EXTRACT_AND_RUN='1')
