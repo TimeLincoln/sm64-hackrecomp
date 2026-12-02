@@ -76,6 +76,12 @@ target_compile_definitions(hackrecomp_core PRIVATE
 if(CMAKE_SYSTEM_NAME MATCHES "Linux")
     target_compile_definitions(hackrecomp_core PRIVATE RT64_SDL_WINDOW_VULKAN PLUME_SDL_VULKAN_ENABLED)
 endif()
+if(WIN32)
+    # as in RT64's own build: no min/max macros from windows.h (RT64's headers use std::min/max), and no
+    # prfchwintrin.h, which clashes with RT64's intrinsics headers
+    target_compile_definitions(hackrecomp_core PRIVATE NOMINMAX __PRFCHWINTRIN_H)
+    target_compile_definitions(hackrecomp_runtime PRIVATE NOMINMAX)
+endif()
 target_include_directories(hackrecomp_core PRIVATE
     ${SDL2_INCLUDE_DIRS}
     "${HACKRECOMP_THIRD_PARTY}/rt64/src"

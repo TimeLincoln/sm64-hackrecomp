@@ -20,7 +20,8 @@ This is a preview: expect rough edges, and please report what you find (see the 
    | Arch, Manjaro | `sudo pacman -S --needed python clang cmake ninja base-devel git` |
    | Fedora | `sudo dnf install python3 clang cmake ninja-build gcc gcc-c++ make git` |
 
-   Python 3.11 or newer is needed. Games also need SDL2 and a Vulkan driver, which desktop installs normally have.
+   Python 3.11 or newer is needed. Games also need SDL 2.26 or newer and a Vulkan driver. The AppImages need a 2024
+   or newer distribution (glibc 2.39+): Ubuntu 24.04+, Debian 13+, Fedora 40+, or a current Arch/Manjaro.
 
 2. Download `sm64-hackrecomp-0.1.0-x86_64.AppImage` (or `-aarch64`) and make it executable:
 
