@@ -28,7 +28,13 @@ _Static_assert(sizeof(void *) == 8, "HackRecomp needs a 64-bit host");
 #else
 #define HACKRECOMP_IMPORT
 #endif
-extern HACKRECOMP_IMPORT uint32_t hackrecomp_tlb[HACKRECOMP_TLB_PAGES];   /* virtual 4 KB page -> rdram byte offset */
+#ifdef __cplusplus
+extern "C" {   /* defined in C; MSVC's ABI mangles C++ variable names, so the linkage must be explicit */
+#endif
+extern HACKRECOMP_IMPORT uint32_t hackrecomp_tlb[HACKRECOMP_TLB_PAGES];
+#ifdef __cplusplus
+}
+#endif   /* virtual 4 KB page -> rdram byte offset */
 
 /* Hardware registers and the cartridge (physical 0x04000000-0x1FFFFFFF) seen through KSEG1 land in their own
    zero-initialised region at this offset, so status polls read "idle" and stray writes hit nothing.
