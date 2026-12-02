@@ -1,4 +1,4 @@
-# HackRecomp
+# sm64-hackrecomp
 
 Toolchain for shipping HackerSM64 ROM hacks as native PC games, without sharing the hack's source or any
 Nintendo content. Players supply only their own Super Mario 64 (USA) ROM.
